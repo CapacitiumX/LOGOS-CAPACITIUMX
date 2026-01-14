@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Titanium V2: Logo Creator</title>
+    
+    <script>
+        // Este es el dibujo del icono (3 esferas de colores estilo diseño)
+        const iconSVG = `
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+            <rect width="512" height="512" fill="#111"/>
+            <circle cx="256" cy="180" r="120" fill="#00ffcc" opacity="0.9"/>
+            <circle cx="160" cy="340" r="120" fill="#ff0055" opacity="0.9"/>
+            <circle cx="352" cy="340" r="120" fill="#007bff" opacity="0.9"/>
+        </svg>`;
+        
+        const iconUrl = "data:image/svg+xml;base64," + btoa(iconSVG);
+
+        // Inyectamos el icono en el navegador
+        const link1 = document.createElement('link'); link1.rel = 'icon'; link1.href = iconUrl;
+        const link2 = document.createElement('link'); link2.rel = 'apple-touch-icon'; link2.href = iconUrl;
+        document.head.appendChild(link1);
+        document.head.appendChild(link2);
+
+        // 2. Creamos el Manifiesto para que se instale como App sin bordes
+        const manifest = {
+            "name": "Titanium V2",
+            "short_name": "Titanium",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#0f0f0f",
+            "theme_color": "#0f0f0f",
+            "icons": [{
+                "src": iconUrl,
+                "sizes": "512x512",
+                "type": "image/svg+xml",
+                "purpose": "any maskable"
+            }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+        const manifestUrl = URL.createObjectURL(manifestBlob);
+        const linkManifest = document.createElement('link');
+        linkManifest.rel = 'manifest';
+        linkManifest.href = manifestUrl;
+        document.head.appendChild(linkManifest);
+    </script>
+    
+    <meta name="theme-color" content="#0f0f0f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Abril+Fatface&family=Anton&family=Cinzel:wght@400;900&family=Great+Vibes&family=Josefin+Sans:wght@300;700&family=Montserrat:wght@900&family=Orbitron:wght@900&family=Playfair+Display:ital,wght@1,400&family=Space+Grotesk:wght@300;700&display=swap');
+
+        :root {
+            --accent: #00ffcc;
+            --bg-dark: #0f0f0f;
+            --panel: #1a1a1a;
+            --border: #333;
+        }
+
+        body {
+            font-family: 'Space Grotesk', sans-serif;
+            background-color: var(--bg-dark);
+            color: #eee;
+            margin: 0;
+            display: flex;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        /* Ajuste Responsive para Celular */
+        @media (max-width: 768px) {
+            body { flex-direction: column; }
+            .controls { width: 100% !important; height: auto; max-height: 30vh; border-right: none; border-bottom: 1px solid var(--border); padding: 10px; box-sizing: border-box;}
+            .workspace { height: 70vh; padding: 10px; }
+            .main-stage canvas { width: 100% !important; height: auto !important; }
+            h1 { font-size: 1.2rem; margin-bottom: 5px; }
+            button { padding: 10px; margin-top: 5px; }
+            .results-grid { grid-template-columns: repeat(2, 1fr); }
+        }
+
+        .controls {
+            width: 340px;
+            background: var(--panel);
+            border-right: 1px solid var(--border);
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            overflow-y: auto;
+            z-index: 10;
+            box-shadow: 10px 0 30px rgba(0,0,0,0.5);
+        }
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.5rem;
+            background: linear-gradient(90deg, #fff, #888);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin: 0 0 10px 0;
+            letter-spacing: 2px;
+        }
+
+        .control-group { display: flex; flex-direction: column; gap: 5px; }
+        label { font-size: 0.75rem; color: #888; text-transform: uppercase; letter-spacing: 1px; }
+        
+        input, select {
+            background: #222;
+            border: 1px solid #444;
+            color: white;
+            padding: 10px;
+            border-radius: 4px;
+            font-family: inherit;
+        }
+        input:focus { border-color: var(--accent); outline: none; }
+
+        button {
+            background: linear-gradient(45deg, #007bff, #00d4ff);
+            color: white;
+            border: none;
+            padding: 15px;
+            border-radius: 4px;
+            font-weight: bold;
+            cursor: pointer;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+            transition: 0.2s;
+            margin-top: 10px;
+        }
+        button:hover { filter: brightness(1.2); transform: scale(1.02); }
+        button.chaos-btn { background: linear-gradient(45deg, #ff0055, #ffcc00); }
+
+        .workspace {
+            flex: 1;
+            padding: 20px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            background: #050505;
+            background-image: radial-gradient(#222 1px, transparent 0);
+            background-size: 20px 20px;
+        }
+
+        .main-stage {
+            background: #111;
+            padding: 20px;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            box-shadow: 0 0 50px rgba(0,0,0,0.7);
+            margin-bottom: 30px;
+            max-width: 100%;
+        }
+
+        .results-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 15px;
+            width: 100%;
+            max-width: 1200px;
+        }
+
+        .logo-card {
+            background: #151515;
+            border: 1px solid #222;
+            border-radius: 6px;
+            overflow: hidden;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.25, 0.8, 0.25, 1);
+            position: relative;
+        }
+        
+        .logo-card:hover {
+            transform: translateY(-5px) scale(1.02);
+            border-color: var(--accent);
+            box-shadow: 0 10px 20px rgba(0,0,0,0.5);
+            z-index: 2;
+        }
+
+        .logo-card canvas { width: 100%; height: auto; display: block; }
+        
+        .download-hint {
+            position: absolute;
+            bottom: 5px; right: 5px;
+            background: rgba(0,0,0,0.8);
+            font-size: 10px;
+            padding: 2px 5px;
+            border-radius: 3px;
+            opacity: 0;
+            transition: 0.2s;
+        }
+        .logo-card:hover .download-hint { opacity: 1; }
+
+    </style>
+</head>
+<body>
+
+<div class="controls">
+    <h1>TITANIUM V2</h1>
+    
+    <div class="control-group">
+        <label>Nombre de Marca</label>
+        <input type="text" id="brandText" value="NEXUS" oninput="regenerateCurrent()">
+    </div>
+    
+    <div class="control-group">
+        <label>Slogan / Subtítulo</label>
+        <input type="text" id="taglineText" value="FUTURE SYSTEMS" oninput="regenerateCurrent()">
+    </div>
+
+    <div class="control-group">
+        <label>Categoría Visual</label>
+        <select id="categorySelect" onchange="regenerateCurrent()">
+            <option value="random">🎲 ALEATORIO (RECOMENDADO)</option>
+            <option value="luxury">💎 Lujo y Moda</option>
+            <option value="tech">🦾 Cyber & Tech</option>
+            <option value="organic">🌿 Orgánico & Suave</option>
+            <option value="corporate">🏢 Sólido & Corporativo</option>
+            <option value="street">🛹 Urbano & Bold</option>
+        </select>
+    </div>
+
+    <div class="control-group">
+        <label>Ajuste Manual de Color</label>
+        <input type="color" id="manualColor" value="#00ffcc" onchange="applyColorOverride()">
+    </div>
+
+    <button class="chaos-btn" onclick="generateChaos()">⚡ GENERAR 100 ESTILOS</button>
+    <button onclick="downloadMain()">💾 Descargar Principal</button>
+</div>
+
+<div class="workspace">
+    <div class="main-stage">
+        <canvas id="mainCanvas" width="600" height="400" style="max-width:100%"></canvas>
+    </div>
+    
+    <div style="width:100%; max-width:1200px; margin-bottom: 10px; display:flex; justify-content:space-between;">
+        <span style="color:#666; font-size:0.8rem;">Click en un diseño para editarlo arriba.</span>
+    </div>
+    
+    <div class="results-grid" id="grid"></div>
+</div>
+
+<script>
+    // --- BIBLIOTECAS DE ACTIVOS ---
+
+    const symbols = [
+        "✦", "★", "✷", "⚓", "⚡", "⚛", "⚔", "♛", "🛡", "👁", "☀", "☾", "∞", "⌘", "▲", "◆", "⬡", "☯", "⚜", "♠", "♣", "✺", "◉", "⌇", "☂", "☁", "❄", "🔥", "💧", "☘", "✈", "🚀", "🪐"
+    ];
+
+    const fonts = {
+        serif: ["'Cinzel'", "'Playfair Display'", "'Abril Fatface'"],
+        sans: ["'Space Grotesk'", "'Montserrat'", "'Josefin Sans'", "'Anton'"],
+        display: ["'Orbitron'", "'Great Vibes'", "'Anton'"]
+    };
+
+    const palettes = [
+        { bg: "#000000", fg: "#D4AF37", name: "Gold Luxury" },
+        { bg: "#ffffff", fg: "#000000", name: "Classic Print" },
+        { bg: "#0f172a", fg: "#38bdf8", name: "Cyber Blue" },
+        { bg: "#2a0a12", fg: "#ff0055", name: "Neon Punk" },
+        { bg: "#1c1917", fg: "#e7e5e4", name: "Warm Stone" },
+        { bg: "#064e3b", fg: "#34d399", name: "Forest" },
+        { bg: "#312e81", fg: "#a5b4fc", name: "Indigo" },
+        { bg: "#000000", fg: "#ffffff", name: "Stark" }
+    ];
+
+    // --- MOTOR GRÁFICO ---
+
+    let currentDesign = null;
+
+    function getRandomItem(arr) {
+        return arr[Math.floor(Math.random() * arr.length)];
+    }
+
+    function createRandomDesign(text, tagline, category) {
+        let palette = getRandomItem(palettes);
+        let fontType = 'sans';
+        let layout = Math.random(); 
+        
+        if (category === 'luxury') {
+            palette = { bg: "#000000", fg: "#D4AF37" };
+            fontType = 'serif';
+        } else if (category === 'tech') {
+            palette = { bg: "#050505", fg: "#00ffcc" };
+            fontType = 'display';
+        } else if (category === 'organic') {
+            palette = { bg: "#f3f4f6", fg: "#4b5563" };
+            fontType = 'sans';
+        }
+
+        const mainFont = getRandomItem(fonts[fontType] || fonts.sans);
+        const subFont = getRandomItem(fonts.sans);
+        const symbol = getRandomItem(symbols);
+        let styleMode = Math.floor(Math.random() * 5);
+
+        return { text, tagline, palette, mainFont, subFont, symbol, styleMode, seed: Math.random() };
+    }
+
+    function drawLogo(canvas, design) {
+        const ctx = canvas.getContext('2d');
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+
+        ctx.fillStyle = design.palette.bg;
+        ctx.fillRect(0, 0, w, h);
+        ctx.fillStyle = design.palette.fg;
+        ctx.strokeStyle = design.palette.fg;
+
+        const { styleMode, mainFont, subFont, symbol, text, tagline } = design;
+
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+
+        if (styleMode === 0) {
+            const iconSize = h * 0.25;
+            ctx.font = `${iconSize}px serif`;
+            ctx.fillText(symbol, cx, cy - h * 0.15);
+            ctx.font = `bold ${h * 0.12}px ${mainFont}`;
+            ctx.fillText(text.toUpperCase(), cx, cy + h * 0.1);
+            if (tagline) {
+                ctx.font = `300 ${h * 0.04}px ${subFont}`;
+                ctx.letterSpacing = "4px";
+                ctx.fillText(tagline.toUpperCase(), cx, cy + h * 0.22);
+            }
+        } else if (styleMode === 1) {
+            ctx.textAlign = "left";
+            const iconSize = h * 0.3;
+            const marginLeft = w * 0.15;
+            ctx.font = `${iconSize}px serif`;
+            ctx.fillText(symbol, marginLeft, cy);
+            ctx.beginPath();
+            ctx.moveTo(marginLeft + iconSize * 0.8, cy - h*0.1);
+            ctx.lineTo(marginLeft + iconSize * 0.8, cy + h*0.1);
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.font = `bold ${h * 0.12}px ${mainFont}`;
+            ctx.fillText(text, marginLeft + iconSize, cy - 10);
+            if (tagline) {
+                ctx.font = `${h * 0.04}px ${subFont}`;
+                ctx.globalAlpha = 0.7;
+                ctx.fillText(tagline, marginLeft + iconSize, cy + 25);
+                ctx.globalAlpha = 1.0;
+            }
+        } else if (styleMode === 2) {
+            ctx.lineWidth = 4;
+            const boxW = w * 0.8;
+            const boxH = h * 0.6;
+            ctx.strokeRect((w-boxW)/2, (h-boxH)/2, boxW, boxH);
+            const pad = 10;
+            ctx.fillRect((w-boxW)/2 - pad, (h-boxH)/2 - pad, 20, 20); 
+            ctx.fillRect((w+boxW)/2 - pad, (h+boxH)/2 - pad, 20, 20); 
+            ctx.font = `${h * 0.15}px serif`;
+            ctx.fillText(symbol, cx, cy - h*0.1);
+            ctx.font = `bold ${h * 0.1}px ${mainFont}`;
+            ctx.fillText(text, cx, cy + h*0.1);
+        } else if (styleMode === 3) {
+            ctx.font = `900 ${h * 0.18}px ${mainFont}`;
+            ctx.letterSpacing = "0px";
+            ctx.fillText(text, cx, cy);
+            ctx.font = `${h * 0.05}px serif`;
+            const textWidth = ctx.measureText(text).width;
+            ctx.fillText(symbol, cx + textWidth/2 + 20, cy - 20);
+            if (tagline) {
+                ctx.font = `${h * 0.03}px ${subFont}`;
+                ctx.letterSpacing = "8px";
+                ctx.fillText(tagline.toUpperCase(), cx, cy + h*0.15);
+            }
+        } else if (styleMode === 4) {
+            ctx.save();
+            ctx.globalAlpha = 0.1;
+            ctx.font = `${h * 0.8}px serif`;
+            ctx.fillText(symbol, cx, cy + h*0.1);
+            ctx.restore();
+            ctx.font = `bold ${h * 0.15}px ${mainFont}`;
+            ctx.shadowColor = "black";
+            ctx.shadowBlur = 20;
+            ctx.fillText(text, cx, cy);
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.moveTo(cx - 100, cy + 50);
+            ctx.lineTo(cx + 100, cy + 50);
+            ctx.stroke();
+        }
+    }
+
+    function generateChaos() {
+        const grid = document.getElementById('grid');
+        grid.innerHTML = '';
+        const text = document.getElementById('brandText').value || "BRAND";
+        const tagline = document.getElementById('taglineText').value;
+        const category = document.getElementById('categorySelect').value;
+
+        for(let i=0; i<100; i++) {
+            let cat = category === 'random' ? getRandomItem(['luxury', 'tech', 'organic', 'street']) : category;
+            const design = createRandomDesign(text, tagline, cat);
+            const wrapper = document.createElement('div');
+            wrapper.className = 'logo-card';
+            const cv = document.createElement('canvas');
+            cv.width = 300; 
+            cv.height = 200;
+            drawLogo(cv, design);
+            const hint = document.createElement('div');
+            hint.className = 'download-hint';
+            hint.innerText = "Click para Editar";
+            wrapper.appendChild(hint);
+            wrapper.onclick = () => {
+                currentDesign = design;
+                drawLogo(document.getElementById('mainCanvas'), design);
+                document.getElementById('manualColor').value = design.palette.fg;
+                window.scrollTo({top: 0, behavior: 'smooth'});
+            };
+            wrapper.appendChild(cv);
+            grid.appendChild(wrapper);
+        }
+        if (grid.firstChild) grid.firstChild.click();
+    }
+
+    function regenerateCurrent() {
+        if (!currentDesign) return;
+        currentDesign.text = document.getElementById('brandText').value;
+        currentDesign.tagline = document.getElementById('taglineText').value;
+        drawLogo(document.getElementById('mainCanvas'), currentDesign);
+    }
+
+    function applyColorOverride() {
+        if (!currentDesign) return;
+        currentDesign.palette.fg = document.getElementById('manualColor').value;
+        drawLogo(document.getElementById('mainCanvas'), currentDesign);
+    }
+
+    function downloadMain() {
+        const canvas = document.getElementById('mainCanvas');
+        const link = document.createElement('a');
+        link.download = `logo-${currentDesign.text}.png`;
+        link.href = canvas.toDataURL("image/png");
+        link.click();
+    }
+
+    generateChaos();
+
+</script>
+</body>
+</html>
